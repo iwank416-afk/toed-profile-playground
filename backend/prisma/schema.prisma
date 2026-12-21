@@ -1,0 +1,31 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = "file:./dev.db"
+}
+
+model Profile {
+  id        Int      @id @default(1)
+  name      String
+  role      String
+  bio       String
+  updatedAt DateTime @updatedAt
+}
+
+model Project {
+  id          Int      @id @default(autoincrement())
+  title       String
+  description String
+  techStack   String
+  status      String   @default("active")
+  createdAt   DateTime @default(now())
+}
+
+model AdminKey {
+  id        Int      @id @default(1)
+  hashH1    String   // Simpan Double SHA-256 hash untuk gatekeeper /admin
+  updatedAt DateTime @updatedAt
+}
