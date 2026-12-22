@@ -65,9 +65,15 @@ export class ToedMiddleware implements NestMiddleware {
   private activeGlobal = 0;
 
   private readonly ttlMs = Number(process.env.TOED_HIT_TTL_MS || 15 * 60 * 1000);
-  private readonly maxPerIp = Number(process.env.TOED_MAX_ACTIVE_PER_IP || 2);
-  private readonly maxGlobal = Number(process.env.TOED_MAX_ACTIVE_GLOBAL || 32);
-
+  private readonly maxPerIp = Number.isFinite(Number(process.env.TOED_MAX_ACTIVE_PER_IP))
+                              ? Number(process.env.TOED_MAX_ACTIVE_PER_IP)
+                              : 2;
+  private readonly maxGlobal = Number.isFinite(Number(process.env.TOED_MAX_ACTIVE_GLOBAL))
+                              ? Number(process.env.TOED_MAX_ACTIVE_GLOBAL)
+                              : 32;
+  //-- 
+  private readonly instanceId = crypto.randomBytes(3).toString('hex');
+  //--
   private recordTrapHit(ip: string, now: number): number {
     // Pembersihan ringan entri kedaluwarsa agar Map tidak menumpuk
     for (const [key, entry] of this.trapHits.entries()) {
@@ -104,9 +110,12 @@ export class ToedMiddleware implements NestMiddleware {
 
     if (currentIpActive >= this.maxPerIp || this.activeGlobal >= this.maxGlobal) {
       const mode = currentIpActive >= this.maxPerIp ? 'cap-ip' : 'cap-global';
+
+      // debug only
       console.log(
-        `[TOED v1] Trap capped (${mode}) on ${req.originalUrl} from ${ip} (activeIp=${currentIpActive}, activeGlobal=${this.activeGlobal}, hits=${hits})`,
+        `[TOED v1] inst=${this.instanceId} Trap capped (${mode}) on ${req.originalUrl} from ${ip} (activeIp=${currentIpActive}, activeGlobal=${this.activeGlobal}, hits=${hits})`,
       );
+
       res.status(429);
       res.setHeader('X-Toed-Mode', mode);
       res.setHeader('X-Toed-Hits', String(hits));
@@ -120,9 +129,13 @@ export class ToedMiddleware implements NestMiddleware {
 
     const { intervalMs, maxSteps } = computeTrapProfile(hits);
     const seed = seedThreeBodyCoord(`${ip}|${req.originalUrl}|hit:${hits}`);
-
+    //--
+    const nextIpActive = (this.activePerIp.get(ip) ?? 0) + 1;
+    this.activePerIp.set(ip, nextIpActive);
+    this.activeGlobal += 1;
+    //--
     console.log(
-      `[TOED v1] Trap triggered on ${req.originalUrl} from ${ip} (hits=${hits}, activeIp=${currentIpActive + 1}, activeGlobal=${this.activeGlobal}, interval=${intervalMs}ms, steps=${maxSteps})`,
+      `[TOED v1] inst=${this.instanceId} Trap triggered on ${req.originalUrl} from ${ip} (hits=${hits}, activeIp=${nextIpActive}/${this.maxPerIp}, activeGlobal=${this.activeGlobal}, interval=${intervalMs}ms, steps=${maxSteps})`,
     );
 
     res.status(200);
