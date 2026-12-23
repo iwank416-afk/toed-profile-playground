@@ -103,3 +103,50 @@ LOGIN_RES=$(curl.exe -s -X POST http://localhost:3000/auth/login \
   -H "Content-Type: application/json" \
   -d '{"username":"admin","password":"admin12345"}')
 ```
+## Smoke Test Cepat (Teruji)
+
+```bash
+# 1. Login admin & ambil token JWT (tanpa memicu "stdout is not a tty" di Git Bash)
+LOGIN_RES=$(curl.exe -s -X POST http://localhost:3000/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"username":"admin","password":"admin12345"}')
+
+TOKEN=$(printf '\%s' "$LOGIN_RES" | python -c "import sys,json; print(json.load(sys.stdin).get('accessToken',''))" 2>/dev/null \
+  || printf '%s' "$LOGIN_RES" | sed -n 's/.*"accessToken":"\([^"]*\)".*/\1/p')
+echo "TOKEN_LEN=${#TOKEN}"
+
+# 2. Validasi sesi JWT (harus 200 & role admin)
+curl.exe -s http://localhost:3000/auth/me \
+  -H "Authorization: Bearer $TOKEN"
+
+# 3. Bypass Toed pada GET /admin/posts (harus 200, X-Toed-Bypass: jwt-admin, termasuk draft)
+curl.exe -i -s http://localhost:3000/admin/posts \
+  -H "Authorization: Bearer $TOKEN"
+
+# 4. Akses tanpa JWT ke /admin/posts (harus masuk chunked tarpit)
+curl.exe -i -s http://localhost:3000/admin/posts
+# Ekspektasi: HTTP/1.1 200 OK, X-Toed-Mode: tarpit, Transfer-Encoding: chunked, payload {"status":"syncing",...}
+
+# 5. Siklus CRUD POST -> PUT -> DELETE (membersihkan data uji)
+CREATED_ID=$(curl.exe -s -X POST http://localhost:3000/admin/posts \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"title":"Smoke Test Toed","content":"Isi uji CRUD","published":false}' \
+  | python -c "import sys,json; print(json.load(sys.stdin).get('id',''))" 2>/dev/null)
+echo "CREATED_ID=$CREATED_ID"
+
+curl.exe -i -s -X PUT "http://localhost:3000/admin/posts/${CREATED_ID}" \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"title":"Smoke Test Toed (Updated)","published":true}'
+
+curl.exe -i -s -X DELETE "http://localhost:3000/admin/posts/${CREATED_ID}" \
+  -H "Authorization: Bearer $TOKEN"
+
+# 6. Preflight CORS untuk browser Vite (harus 204 & expose header Toed)
+curl.exe -i -s -X OPTIONS http://localhost:3000/admin/posts \
+  -H "Origin: http://localhost:5173" \
+  -H "Access-Control-Request-Method: POST" \
+  -H "Access-Control-Request-Headers: authorization,content-type"
+# Ekspektasi: 204 No Content + Access-Control-Expose-Headers: X-Toed-Bypass,X-Toed-Mode,X-Toed-Hits
+```
