@@ -46,14 +46,14 @@ Playground full-stack untuk menguji **Toed** (edge defense middleware pada NestJ
 
 ## Struktur Proyek
 
-```text
 toed-profile-playground/
 ├── backend/
 │   ├── prisma/              # Schema & seed (SQLite)
 │   └── src/
 │       ├── app.module.ts    # MiddlewareConsumer (admin & admin/{*path})
 │       ├── main.ts          # CORS & exposedHeaders
-│       └── auth/            # AuthModule, JwtAuthGuard, jwt-verify.util.ts
+│       ├── auth/            # AuthModule, JwtAuthGuard, jwt-verify.util.ts
+│       └── toed/            # ToedMiddleware (OPTIONS pass-through, JWT bypass, tarpit/cap-ip)
 └── frontend/
     ├── vite.config.ts       # Dev proxy ke /api, /auth, /admin
     └── src/
