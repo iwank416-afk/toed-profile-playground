@@ -46,6 +46,7 @@ Playground full-stack untuk menguji **Toed** (edge defense middleware pada NestJ
 
 ## Struktur Proyek
  
+```text
 toed-profile-playground/
 ├── backend/
 │   ├── prisma/              # Schema & seed (SQLite)
@@ -63,6 +64,7 @@ toed-profile-playground/
             ├── DocsPage.tsx
             ├── BlogPage.tsx
             └── AdminCrudPage.tsx
+```
 
 ## Cara Menjalankan di Lokal
 
@@ -73,9 +75,17 @@ cp .env.example .env        # isi JWT_SECRET dan DATABASE_URL
 npx prisma migrate dev
 SEED_ADMIN_PASSWORD="admin12345" SEED_FORCE_RESET=true npx tsx prisma/seed.ts
 npm run start:dev
-
+```
+### 2. Frontend
+```bash
+cd frontend
+npm install
+# Opsional: kosongkan VITE_API_URL untuk memakai Vite proxy ke http://localhost:3000,
+# atau set VITE_API_URL=http://localhost:3000 untuk akses lintas origin langsung.
+npm run dev
+```
 ## Smoke Test Cepat
-Bash
+```bash
 # 1. Publik
 curl.exe -s http://localhost:3000/api/posts
 
@@ -92,3 +102,4 @@ curl.exe -i -s http://localhost:3000/admin/posts
 LOGIN_RES=$(curl.exe -s -X POST http://localhost:3000/auth/login \
   -H "Content-Type: application/json" \
   -d '{"username":"admin","password":"admin12345"}')
+```
