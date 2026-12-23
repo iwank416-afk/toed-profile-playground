@@ -1,5 +1,37 @@
 # toed-profile-playground
 
+**Edge Defense & Tarpit Playground untuk NestJS + JWT + React**
+
+`toed-profile-playground` adalah proyek eksperimen full-stack untuk menguji bagaimana sebuah aplikasi web bisa **memisahkan mitigasi bot/scanner dari autentikasi identitas**. Di sini, rute admin tidak sekadar mengembalikan `401` atau `403`, tetapi bisa menahan akses mencurigakan di lapisan *middleware* (*tarpit* chunked + batas IP/global), sementara admin yang sah tetap bisa bekerja normal lewat JWT.
+
+---
+
+## Masalah yang Ingin Diuji
+
+Pada endpoint sensitif seperti `/admin/*`, scanner otomatis dan percobaan *brute-force* sering membuang waktu tim atau membebani *guard* aplikasi. Di sisi lain, memblokir seluruh rute secara membabi buta bisa mengganggu alur kerja admin maupun *preflight* browser (`OPTIONS`).
+
+Playground ini menguji pola berlapis:
+1. **Konten publik tetap cepat** (`/api/posts`) tanpa gangguan *tarpit*.
+2. **Preflight CORS aman** (`OPTIONS` dilewatkan sebelum *tarpit* agar browser tidak gagal mengirim `Authorization`).
+3. **Pre-gate di level middleware** (`ToedMiddleware`):
+   - **JWT admin valid (`HS256`, `exp`, `role === 'admin'`)** → mendapat bypass (`X-Toed-Bypass: jwt-admin`) lalu masuk ke `JwtAuthGuard` dan controller CRUD.
+   - **Tanpa token / token tidak valid** → masuk ke *chunked tarpit* (`X-Toed-Mode: tarpit`, payload `syncing` + `nodes`) atau batas *cap-ip* / *cap-global* (`429`).
+
+---
+
+## Apa yang Ada di Dalam Repo Ini
+
+- **Backend (NestJS 12, ESM / Node 22, Prisma + SQLite)**
+  - Endpoint blog publik (`/api/posts`, `/api/posts/:slug`)
+  - Autentikasi admin (`/auth/login`, `/auth/me`) dengan `scrypt` + JWT (`HS256`)
+  - CRUD admin (`/admin/posts`, `/admin/posts/:id`) yang dilindungi `ToedMiddleware` + `JwtAuthGuard`
+  - Konfigurasi CORS dengan `exposedHeaders` (`X-Toed-Bypass`, `X-Toed-Mode`, `X-Toed-Hits`)
+- **Frontend (React + Vite + Tailwind CSS v3)**
+  - **Docs (NPM)**: ringkasan konsep, alur bypass, dan contoh pendaftaran rute `admin` & `admin/{*path}`
+  - **Blog**: daftar dan pembaca artikel publik dengan pencarian
+  - **Admin CRUD**: login JWT, kelola draft/publikasi, tombol *probe* tarpit, panel log telemetri, serta simulator header tarpit lokal (berlabel `simulated` agar tidak tertukar dengan respons server asli)
+
+---
 Playground full-stack untuk menguji **Toed** (edge defense middleware pada NestJS) yang dipadukan dengan autentikasi JWT (`HS256`), CRUD artikel/blog berbasis Prisma + SQLite, serta antarmuka React + Vite + Tailwind CSS v3.
 
 ## Arsitektur & Alur Pertahanan
@@ -31,3 +63,32 @@ toed-profile-playground/
             ├── DocsPage.tsx
             ├── BlogPage.tsx
             └── AdminCrudPage.tsx
+
+## Cara Menjalankan di Lokal
+
+### 1. Backend
+```bash
+cd backend
+cp .env.example .env        # isi JWT_SECRET dan DATABASE_URL
+npx prisma migrate dev
+SEED_ADMIN_PASSWORD="admin12345" SEED_FORCE_RESET=true npx tsx prisma/seed.ts
+npm run start:dev
+
+## Smoke Test Cepat
+Bash
+# 1. Publik
+curl.exe -s http://localhost:3000/api/posts
+
+# 2. Preflight CORS
+curl.exe -i -s -X OPTIONS http://localhost:3000/admin/posts \
+  -H "Origin: http://localhost:5173" \
+  -H "Access-Control-Request-Method: POST" \
+  -H "Access-Control-Request-Headers: authorization,content-type"
+
+# 3. Tanpa JWT -> tarpit
+curl.exe -i -s http://localhost:3000/admin/posts
+
+# 4. Login JWT
+LOGIN_RES=$(curl.exe -s -X POST http://localhost:3000/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"username":"admin","password":"admin12345"}')
